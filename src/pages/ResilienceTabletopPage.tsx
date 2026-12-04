@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Play, RotateCcw } from 'lucide-react';
+import { ArrowLeft, LayoutGrid, Play, RotateCcw } from 'lucide-react';
 import { RoleSwitcherBar } from '../components/RoleSwitcherBar';
 import { XRayTelemetryDrawer } from '../components/XRayTelemetryDrawer';
 import { CisoCosignerSeat } from '../components/resilience/CisoCosignerSeat';
@@ -10,9 +10,10 @@ import { useResilienceTabletop } from '../hooks/useResilienceTabletop';
 
 export interface ResilienceTabletopPageProps {
   onBack: () => void;
+  onOpenLabFlow?: () => void;
 }
 
-export function ResilienceTabletopPage({ onBack }: ResilienceTabletopPageProps) {
+export function ResilienceTabletopPage({ onBack, onOpenLabFlow }: ResilienceTabletopPageProps) {
   const {
     activeSeat,
     setActiveSeat,
@@ -69,15 +70,22 @@ export function ResilienceTabletopPage({ onBack }: ResilienceTabletopPageProps) 
               Chaos &amp; Cyber Resilience Tabletop Simulator
             </h1>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              Archetype B: 2-Seat Incident War Room · R2 Object Lock WORM, Quorum Failover &amp; 2-of-2 FIDO2 Break-Glass
+              Archetype B: 2-Seat Incident War Room · Cloud Object Lock WORM, Quorum Failover &amp; 2-of-2 ECDSA Break-Glass
             </div>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <span className="badge badge-blue" title="Per-visitor STATE_KV isolation (1h TTL) + deterministic browser fallback">
-            $0.00 Guided Sandbox · Edge + WebCrypto
+          <span className="badge badge-blue" title="Per-visitor session isolation (1h TTL) + live GCS WORM / WebCrypto fallback">
+            $0.00 Guided Sandbox · Cloud WORM + WebCrypto
           </span>
+
+          {onOpenLabFlow && (
+            <button type="button" className="btn btn-sm" onClick={onOpenLabFlow}>
+              <LayoutGrid size={13} />
+              <span>Lab Brief</span>
+            </button>
+          )}
 
           <button
             type="button"

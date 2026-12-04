@@ -16,6 +16,11 @@ import {
   TierHealth
 } from '../contracts/resilienceContract';
 import { ObservabilitySpan } from '../types';
+import {
+  canonicalizeBreakGlassChallenge,
+  signBreakGlassChallenge,
+  verifyDualCustodySignatures
+} from './breakGlassCrypto';
 
 function randomHex(bytes: number): string {
   const arr = new Uint8Array(bytes);
@@ -499,6 +504,9 @@ export async function probeR2ObjectLockApi(
         },
         r2_snapshot: {
           ...state.r2_snapshot,
+          bucket: data.bucket || state.r2_snapshot.bucket,
+          object_key: data.object_key || state.r2_snapshot.object_key,
+          retain_until_iso: data.retain_until_iso || state.r2_snapshot.retain_until_iso,
           object_lock_mode: lockMode,
           tamper_attempts_blocked: nextBlocked
         },
@@ -508,7 +516,15 @@ export async function probeR2ObjectLockApi(
           error_code: data.error_code,
           message: data.message,
           timestamp: ts,
-          storage: data.storage || 'cloudflare-kv'
+          storage: data.storage || 'cloudflare-kv',
+          execution_mode: data.execution_mode || 'sandbox-fallback',
+          worm_provider: data.worm_provider,
+          cloud_http_status: data.cloud_http_status,
+          cloud_error_code: data.cloud_error_code,
+          cloud_error_message: data.cloud_error_message,
+          cloud_response_headers: data.cloud_response_headers,
+          bucket: data.bucket,
+          object_key: data.object_key
         },
         audit_log: [auditEvent, ...state.audit_log]
       };
@@ -668,6 +684,224 @@ export function coSignBreakGlassAsCiso(
       error_detail: undefined
     },
     audit_log: [event, ...state.audit_log]
+  };
+}
+
+/**
+ * Async WebCrypto ECDSA P-256 Seat 1 (SRE) signing for 2-of-2 Break-Glass Dual Custody.
+ */
+export async function requestCisoBreakGlassCosignAsync(
+  state: ResilienceTabletopState,
+  sessionId: string
+): Promise<{ nextState: ResilienceTabletopState; srePublicKey: CryptoKey }> {
+  const ts = nowIso();
+  const sreAttestation = `fido2-sre-${randomHex(3)}`;
+  const nonce = randomHex(8);
+  const canonicalChallenge = canonicalizeBreakGlassChallenge({
+    incident_id: state.correlation_id,
+    session_id: sessionId,
+    target_tier: 'primary_db+r2_immutable_vault',
+    issued_at_iso: ts,
+    nonce
+  });
+
+  const { signature: sreSignature, publicKey: srePublicKey } = await signBreakGlassChallenge({
+    role: 'sre',
+    custodian: 'sre-lead-fido2@0trust.dev',
+    canonicalChallenge
+  });
+
+  const event: ResilienceAuditEvent = {
+    event_id: makeEventId(),
+    timestamp: ts,
+    stage: 2,
+    event_type: 'BREAK_GLASS_REQUESTED',
+    severity: 'INFO',
+    title: 'SRE Custodian (1/2) signed ECDSA P-256 challenge — Awaiting CISO Co-Sign (2/2)',
+    correlation_id: state.correlation_id,
+    traceparent: state.traceparent,
+    payload: {
+      requester: 'sre-lead-fido2@0trust.dev',
+      sre_attestation_id: sreAttestation,
+      sre_key_id: sreSignature.key_id,
+      algorithm: sreSignature.algorithm,
+      canonical_challenge: canonicalChallenge,
+      quorum_progress: '1-of-2',
+      target_seat: 'ciso-cosigner'
+    }
+  };
+
+  return {
+    srePublicKey,
+    nextState: {
+      ...state,
+      choices: {
+        ...state.choices,
+        access_strategy: 'DUAL_CUSTODY_BREAK_GLASS',
+        dual_custody_approvers: ['sre-lead-fido2@0trust.dev']
+      },
+      break_glass: {
+        invoked: false,
+        status: 'PENDING_COSIGN',
+        custodians: ['sre-lead-fido2@0trust.dev'],
+        quorum_required: '2-of-2',
+        max_ttl_minutes: 15,
+        expires_at_iso: null,
+        fido2_attestation_ids: [sreAttestation],
+        webauthn_challenge: `webauthn-chal-${nonce}`,
+        canonical_challenge: canonicalChallenge,
+        crypto_algorithm: 'ECDSA-P256-SHA256',
+        sre_signature: sreSignature,
+        ciso_signature: null,
+        quorum_verified: false,
+        cosign_requested_at_iso: ts,
+        error_code: undefined,
+        error_detail: undefined
+      },
+      audit_log: [event, ...state.audit_log]
+    }
+  };
+}
+
+/**
+ * Async WebCrypto ECDSA P-256 Seat 2 (CISO) co-signing & full 2-of-2 bundle verification.
+ */
+export async function coSignBreakGlassAsCisoAsync(
+  state: ResilienceTabletopState,
+  sessionId: string,
+  srePublicKey: CryptoKey | null
+): Promise<{ nextState: ResilienceTabletopState; cisoPublicKey: CryptoKey | null; verified: boolean }> {
+  const ts = nowIso();
+  const canonicalChallenge =
+    state.break_glass.canonical_challenge ||
+    canonicalizeBreakGlassChallenge({
+      incident_id: state.correlation_id,
+      session_id: sessionId,
+      target_tier: 'primary_db+r2_immutable_vault',
+      issued_at_iso: ts,
+      nonce: randomHex(8)
+    });
+
+  let effectiveSreSig = state.break_glass.sre_signature ?? null;
+  let effectiveSrePub = srePublicKey;
+  if (!effectiveSreSig || !effectiveSrePub) {
+    const sreRes = await signBreakGlassChallenge({
+      role: 'sre',
+      custodian: 'sre-lead-fido2@0trust.dev',
+      canonicalChallenge
+    });
+    effectiveSreSig = sreRes.signature;
+    effectiveSrePub = sreRes.publicKey;
+  }
+
+  const { signature: cisoSignature, publicKey: cisoPublicKey } = await signBreakGlassChallenge({
+    role: 'ciso',
+    custodian: 'ciso-fido2@0trust.dev',
+    canonicalChallenge
+  });
+
+  const verification = await verifyDualCustodySignatures({
+    canonicalChallenge,
+    srePublicKey: effectiveSrePub,
+    sreSignature: effectiveSreSig,
+    cisoPublicKey,
+    cisoSignature
+  });
+
+  if (!verification.valid) {
+    const denyEvent: ResilienceAuditEvent = {
+      event_id: makeEventId(),
+      timestamp: ts,
+      stage: 2,
+      event_type: 'BREAK_GLASS_DENIED',
+      severity: 'CRITICAL',
+      http_status: 403,
+      error_code: '403 BREAK_GLASS_QUORUM_REQUIRED',
+      title: `BREAK_GLASS_DENIED — ${verification.reason || '2-of-2 ECDSA verification failed'}`,
+      correlation_id: state.correlation_id,
+      traceparent: state.traceparent,
+      payload: {
+        sre_verified: verification.sre_verified,
+        ciso_verified: verification.ciso_verified,
+        reason: verification.reason
+      }
+    };
+    return {
+      cisoPublicKey,
+      verified: false,
+      nextState: {
+        ...state,
+        break_glass: {
+          ...state.break_glass,
+          invoked: false,
+          status: 'DENIED',
+          quorum_verified: false,
+          error_code: '403 BREAK_GLASS_QUORUM_REQUIRED',
+          error_detail: verification.reason
+        },
+        audit_log: [denyEvent, ...state.audit_log]
+      }
+    };
+  }
+
+  const existingSreAttest =
+    state.break_glass.fido2_attestation_ids[0] || `fido2-sre-${randomHex(3)}`;
+  const cisoAttest = `fido2-ciso-${randomHex(3)}`;
+  const custodians = ['sre-lead-fido2@0trust.dev', 'ciso-fido2@0trust.dev'];
+  const expiresAtIso = plusMinutesIso(15);
+
+  const event: ResilienceAuditEvent = {
+    event_id: makeEventId(),
+    timestamp: ts,
+    stage: 2,
+    event_type: 'BREAK_GLASS_INVOKED',
+    severity: 'SUCCESS',
+    http_status: 200,
+    title: 'BREAK_GLASS_INVOKED — Verified 2-of-2 ECDSA P-256 Hardware FIDO2 (15m max TTL)',
+    correlation_id: state.correlation_id,
+    traceparent: state.traceparent,
+    payload: {
+      custodians,
+      quorum_verified: '2-of-2',
+      crypto_algorithm: 'ECDSA-P256-SHA256',
+      sre_key_id: effectiveSreSig.key_id,
+      ciso_key_id: cisoSignature.key_id,
+      fido2_attestation_ids: [existingSreAttest, cisoAttest],
+      max_ttl_minutes: 15,
+      expires_at_iso: expiresAtIso
+    }
+  };
+
+  return {
+    cisoPublicKey,
+    verified: true,
+    nextState: {
+      ...state,
+      choices: {
+        ...state.choices,
+        access_strategy: 'DUAL_CUSTODY_BREAK_GLASS',
+        dual_custody_approvers: custodians
+      },
+      break_glass: {
+        invoked: true,
+        status: 'ACTIVE',
+        custodians,
+        quorum_required: '2-of-2',
+        max_ttl_minutes: 15,
+        expires_at_iso: expiresAtIso,
+        fido2_attestation_ids: [existingSreAttest, cisoAttest],
+        webauthn_challenge: state.break_glass.webauthn_challenge || `webauthn-chal-${randomHex(8)}`,
+        canonical_challenge: canonicalChallenge,
+        crypto_algorithm: 'ECDSA-P256-SHA256',
+        sre_signature: effectiveSreSig,
+        ciso_signature: cisoSignature,
+        quorum_verified: true,
+        cosign_requested_at_iso: state.break_glass.cosign_requested_at_iso || ts,
+        error_code: undefined,
+        error_detail: undefined
+      },
+      audit_log: [event, ...state.audit_log]
+    }
   };
 }
 
