@@ -56,6 +56,13 @@ export interface ProbeDeleteApiResponse {
   invariant?: string;
   storage?: string;
   kv_ttl_seconds?: number;
+  execution_mode?: 'live-worm' | 'sandbox-fallback';
+  worm_provider?: string;
+  cloud_http_status?: number;
+  cloud_error_code?: string;
+  cloud_error_message?: string;
+  cloud_response_headers?: Record<string, string>;
+  fallback_reason?: string;
   timestamp: string;
   message: string;
 }
@@ -94,6 +101,16 @@ export interface WarmStandbyStatus {
   replication_lag_seconds: number;
 }
 
+export interface BreakGlassCustodianSignature {
+  custodian: string;
+  role: 'sre' | 'ciso';
+  key_id: string;
+  algorithm: 'ECDSA-P256-SHA256';
+  signature_b64url: string;
+  verified: boolean;
+  signed_at_iso: string;
+}
+
 export interface BreakGlassSession {
   invoked: boolean;
   status: 'INACTIVE' | 'PENDING_COSIGN' | 'ACTIVE' | 'DENIED';
@@ -103,6 +120,11 @@ export interface BreakGlassSession {
   expires_at_iso: string | null;
   fido2_attestation_ids: string[];
   webauthn_challenge?: string;
+  canonical_challenge?: string;
+  crypto_algorithm?: 'ECDSA-P256-SHA256';
+  sre_signature?: BreakGlassCustodianSignature | null;
+  ciso_signature?: BreakGlassCustodianSignature | null;
+  quorum_verified?: boolean;
   cosign_requested_at_iso?: string | null;
   error_code?: '403 BREAK_GLASS_QUORUM_REQUIRED';
   error_detail?: string;
@@ -183,6 +205,14 @@ export interface ResilienceTabletopState {
     message: string;
     timestamp: string;
     storage?: string;
+    execution_mode?: 'live-worm' | 'sandbox-fallback';
+    worm_provider?: string;
+    cloud_http_status?: number;
+    cloud_error_code?: string;
+    cloud_error_message?: string;
+    cloud_response_headers?: Record<string, string>;
+    bucket?: string;
+    object_key?: string;
   } | null;
   outcome: TabletopOutcome | null;
   active_red_team: RedTeamScenarioId | null;

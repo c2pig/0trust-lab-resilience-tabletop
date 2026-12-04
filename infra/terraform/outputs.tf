@@ -27,3 +27,8 @@ output "cloud_run_service_account_email" {
   description = "Least-privilege GCP runtime service account email for Lab 9."
   value       = module.cloud_run_lab.service_account_email
 }
+
+output "worm_bucket_name" {
+  description = "Dedicated GCS Object Retention sandbox bucket for Lab 9 WORM probes."
+  value       = google_storage_bucket.worm_vault.name
+}

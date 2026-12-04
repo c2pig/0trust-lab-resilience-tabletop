@@ -110,8 +110,15 @@ export function CisoCosignerSeat({
               <div className="mono" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
                 sre-lead-fido2@0trust.dev
               </div>
+              {state.break_glass.sre_signature && (
+                <div className="mono" style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
+                  Key: {state.break_glass.sre_signature.key_id}
+                </div>
+              )}
               <div style={{ marginTop: '6px' }}>
-                <span className="badge badge-emerald">SIGNED (1/2)</span>
+                <span className="badge badge-emerald">
+                  {state.break_glass.sre_signature?.verified ? 'ECDSA P-256 SIGNED (1/2)' : 'SIGNED (1/2)'}
+                </span>
               </div>
             </div>
 
@@ -129,9 +136,16 @@ export function CisoCosignerSeat({
               <div className="mono" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
                 ciso-fido2@0trust.dev
               </div>
+              {state.break_glass.ciso_signature && (
+                <div className="mono" style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
+                  Key: {state.break_glass.ciso_signature.key_id}
+                </div>
+              )}
               <div style={{ marginTop: '6px' }}>
                 {hasDualCustody2of2 ? (
-                  <span className="badge badge-emerald">CO-SIGNED (2/2 · 15m TTL)</span>
+                  <span className="badge badge-emerald">
+                    {state.break_glass.quorum_verified ? 'ECDSA VERIFIED (2/2 · 15m TTL)' : 'CO-SIGNED (2/2 · 15m TTL)'}
+                  </span>
                 ) : (
                   <span className="badge badge-amber">AWAITING HARDWARE FIDO2 TAP</span>
                 )}
@@ -149,8 +163,9 @@ export function CisoCosignerSeat({
               <div style={{ fontWeight: 700, marginBottom: '4px' }}>
                 Challenge &amp; Zero-Standing-Privilege TTL
               </div>
-              <div className="mono" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                Challenge: {state.break_glass.webauthn_challenge || 'webauthn-chal-ready'}
+              <div className="mono" style={{ fontSize: '11px', color: 'var(--text-secondary)', wordBreak: 'break-all' }}>
+                {state.break_glass.crypto_algorithm || 'ECDSA-P256-SHA256'} ·{' '}
+                {state.break_glass.webauthn_challenge || 'webauthn-chal-ready'}
               </div>
               <div
                 style={{

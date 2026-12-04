@@ -401,22 +401,51 @@ export function SreWarRoomSeat({
                 role="status"
                 style={{
                   fontSize: '12px',
-                  padding: '9px 12px',
+                  padding: '10px 12px',
                   borderRadius: 'var(--radius-sm)',
                   backgroundColor:
                     state.last_r2_mutation_result.http_status === 403 ? '#ecfdf5' : '#fef2f2',
                   color:
                     state.last_r2_mutation_result.http_status === 403 ? '#065f46' : '#991b1b',
-                  border: '1px solid currentColor'
+                  border: '1px solid currentColor',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px'
                 }}
               >
-                <strong>HTTP {state.last_r2_mutation_result.http_status}</strong>{' '}
-                {state.last_r2_mutation_result.error_code ? (
-                  <code>{state.last_r2_mutation_result.error_code}</code>
-                ) : (
-                  <code>R2_UNLOCKED_RISK</code>
-                )}{' '}
-                — {state.last_r2_mutation_result.message}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span
+                    className={
+                      state.last_r2_mutation_result.execution_mode === 'live-worm'
+                        ? 'badge badge-emerald'
+                        : 'badge badge-blue'
+                    }
+                  >
+                    {state.last_r2_mutation_result.execution_mode === 'live-worm'
+                      ? 'LIVE GCS WORM'
+                      : 'SANDBOX FALLBACK'}
+                  </span>
+                  <strong>HTTP {state.last_r2_mutation_result.http_status}</strong>
+                  {state.last_r2_mutation_result.error_code ? (
+                    <code>{state.last_r2_mutation_result.error_code}</code>
+                  ) : (
+                    <code>R2_UNLOCKED_RISK</code>
+                  )}
+                  {state.last_r2_mutation_result.cloud_http_status !== undefined && (
+                    <span className="mono" style={{ fontSize: '11px' }}>
+                      (Cloud HTTP {state.last_r2_mutation_result.cloud_http_status}
+                      {state.last_r2_mutation_result.cloud_error_code
+                        ? ` · ${state.last_r2_mutation_result.cloud_error_code}`
+                        : ''}
+                      )
+                    </span>
+                  )}
+                </div>
+                <div>{state.last_r2_mutation_result.message}</div>
+                <div className="mono" style={{ fontSize: '11px', opacity: 0.9, wordBreak: 'break-all' }}>
+                  Target: gs://{state.last_r2_mutation_result.bucket || state.r2_snapshot.bucket}/
+                  {state.last_r2_mutation_result.object_key || state.r2_snapshot.object_key}
+                </div>
               </div>
             )}
           </div>
@@ -630,9 +659,24 @@ export function SreWarRoomSeat({
                   border: '1px solid #a7f3d0'
                 }}
               >
-                <strong>BREAK_GLASS_INVOKED</strong> — Custodians:{' '}
-                <code>{state.break_glass.custodians.join(' + ')}</code> · Attestations:{' '}
-                <code>{state.break_glass.fido2_attestation_ids.join(', ')}</code> (15m max TTL)
+                <strong>BREAK_GLASS_INVOKED</strong> ({state.break_glass.crypto_algorithm || 'ECDSA-P256-SHA256'}{' '}
+                {state.break_glass.quorum_verified ? '· 2/2 VERIFIED' : ''}) — Custodians:{' '}
+                <code>{state.break_glass.custodians.join(' + ')}</code>
+                {state.break_glass.sre_signature && state.break_glass.ciso_signature ? (
+                  <>
+                    {' '}
+                    · Keys:{' '}
+                    <code>
+                      {state.break_glass.sre_signature.key_id} + {state.break_glass.ciso_signature.key_id}
+                    </code>
+                  </>
+                ) : (
+                  <>
+                    {' '}
+                    · Attestations: <code>{state.break_glass.fido2_attestation_ids.join(', ')}</code>
+                  </>
+                )}{' '}
+                (15m max TTL)
               </div>
             )}
           </div>

@@ -11,7 +11,7 @@ import {
   TabletopStage
 } from '../contracts/resilienceContract';
 import {
-  coSignBreakGlassAsCiso,
+  coSignBreakGlassAsCisoAsync,
   createInitialTabletopState,
   createResilienceSessionId,
   createResilienceSpan,
@@ -22,7 +22,7 @@ import {
   injectCrisisScenario,
   PLATINUM_RECOVERY_CHOICES,
   probeR2ObjectLockApi,
-  requestCisoBreakGlassCosign,
+  requestCisoBreakGlassCosignAsync,
   runRedTeamScenario,
   setActiveStage,
   updateRecoveryChoices
@@ -75,6 +75,7 @@ export function useResilienceTabletop() {
   const [spans, setSpans] = useState<ObservabilitySpan[]>([]);
 
   const timerRefs = useRef<number[]>([]);
+  const srePublicKeyRef = useRef<CryptoKey | null>(null);
 
   const clearTimers = () => {
     timerRefs.current.forEach((id) => window.clearTimeout(id));
@@ -141,6 +142,7 @@ export function useResilienceTabletop() {
 
   const handleReset = () => {
     clearTimers();
+    srePublicKeyRef.current = null;
     const freshSid = createResilienceSessionId();
     setSessionId(freshSid);
     setActiveSeat('sre-war-room');
@@ -217,33 +219,34 @@ export function useResilienceTabletop() {
     }
   };
 
-  const handleRequestCisoCosign = () => {
-    setState((prev) => {
-      const base =
-        prev.machine_state === 'STEADY_STATE'
-          ? injectCrisisScenario(prev, prev.selected_scenario)
-          : prev;
-      const next = requestCisoBreakGlassCosign(base);
-      recordSpan(
-        createResilienceSpan({
-          sessionId,
-          traceparent: next.traceparent,
-          method: 'POST',
-          path: '/api/resilience/break-glass/request-cosign',
-          status: 202,
-          latencyMs: 5,
-          origin: 'browser-webcrypto-fallback',
-          summary: {
-            status: 'PENDING_COSIGN',
-            quorum_progress: '1-of-2',
-            sre_custodian: 'sre-lead-fido2@0trust.dev',
-            fido2_attestation_id: next.break_glass.fido2_attestation_ids[0],
-            webauthn_challenge: next.break_glass.webauthn_challenge
-          }
-        })
-      );
-      return next;
-    });
+  const handleRequestCisoCosign = async () => {
+    const base =
+      state.machine_state === 'STEADY_STATE'
+        ? injectCrisisScenario(state, state.selected_scenario)
+        : state;
+    const { nextState, srePublicKey } = await requestCisoBreakGlassCosignAsync(base, sessionId);
+    srePublicKeyRef.current = srePublicKey;
+    setState(nextState);
+    recordSpan(
+      createResilienceSpan({
+        sessionId,
+        traceparent: nextState.traceparent,
+        method: 'POST',
+        path: '/api/resilience/break-glass/request-cosign',
+        status: 202,
+        latencyMs: 5,
+        origin: 'browser-webcrypto-fallback',
+        summary: {
+          status: 'PENDING_COSIGN',
+          quorum_progress: '1-of-2',
+          crypto_algorithm: nextState.break_glass.crypto_algorithm,
+          sre_key_id: nextState.break_glass.sre_signature?.key_id,
+          sre_custodian: 'sre-lead-fido2@0trust.dev',
+          fido2_attestation_id: nextState.break_glass.fido2_attestation_ids[0],
+          canonical_challenge: nextState.break_glass.canonical_challenge
+        }
+      })
+    );
   };
 
   const updateTrapsFromState = (s: ResilienceTabletopState) => {
@@ -269,40 +272,47 @@ export function useResilienceTabletop() {
     }));
   };
 
-  const handleCisoCoSign2of2 = () => {
-    setState((prev) => {
-      const next = coSignBreakGlassAsCiso(prev);
-      recordSpan(
-        createResilienceSpan({
-          sessionId,
-          traceparent: next.traceparent,
-          method: 'POST',
-          path: '/api/resilience/break-glass/ciso-cosign',
-          status: 200,
-          latencyMs: 7,
-          origin: 'browser-webcrypto-fallback',
-          summary: {
-            status: 'BREAK_GLASS_INVOKED',
-            quorum_verified: '2-of-2',
-            custodians: next.break_glass.custodians,
-            fido2_attestation_ids: next.break_glass.fido2_attestation_ids,
-            max_ttl_minutes: 15,
-            expires_at_iso: next.break_glass.expires_at_iso
-          }
-        })
-      );
-      return next;
-    });
+  const handleCisoCoSign2of2 = async () => {
+    const { nextState } = await coSignBreakGlassAsCisoAsync(
+      state,
+      sessionId,
+      srePublicKeyRef.current
+    );
+    setState(nextState);
+    recordSpan(
+      createResilienceSpan({
+        sessionId,
+        traceparent: nextState.traceparent,
+        method: 'POST',
+        path: '/api/resilience/break-glass/ciso-cosign',
+        status: nextState.break_glass.status === 'ACTIVE' ? 200 : 403,
+        latencyMs: 7,
+        origin: 'browser-webcrypto-fallback',
+        summary: {
+          status: nextState.break_glass.status === 'ACTIVE' ? 'BREAK_GLASS_INVOKED' : 'BREAK_GLASS_DENIED',
+          quorum_verified: nextState.break_glass.quorum_verified ?? false,
+          crypto_algorithm: nextState.break_glass.crypto_algorithm,
+          sre_key_id: nextState.break_glass.sre_signature?.key_id,
+          ciso_key_id: nextState.break_glass.ciso_signature?.key_id,
+          custodians: nextState.break_glass.custodians,
+          max_ttl_minutes: 15,
+          expires_at_iso: nextState.break_glass.expires_at_iso
+        }
+      })
+    );
   };
 
-  const handleCisoCoSignAndRecover = () => {
-    const cosigned = coSignBreakGlassAsCiso(
-      updateRecoveryChoices(state, {
-        backup_mode: 'R2_OBJECT_LOCK_COMPLIANCE',
-        failover_strategy: 'WARM_STANDBY',
-        health_quorum_probes: 3,
-        access_strategy: 'DUAL_CUSTODY_BREAK_GLASS'
-      })
+  const handleCisoCoSignAndRecover = async () => {
+    const updated = updateRecoveryChoices(state, {
+      backup_mode: 'R2_OBJECT_LOCK_COMPLIANCE',
+      failover_strategy: 'WARM_STANDBY',
+      health_quorum_probes: 3,
+      access_strategy: 'DUAL_CUSTODY_BREAK_GLASS'
+    });
+    const { nextState: cosigned } = await coSignBreakGlassAsCisoAsync(
+      updated,
+      sessionId,
+      srePublicKeyRef.current
     );
     const executed = executeContainmentAndRecovery(cosigned, cosigned.choices);
     const finalized = finalizeTabletopScorecard(executed);
@@ -318,6 +328,10 @@ export function useResilienceTabletop() {
         origin: 'browser-webcrypto-fallback',
         summary: {
           status: 'VERIFIED_RECOVERED',
+          quorum_verified: finalized.break_glass.quorum_verified ?? false,
+          crypto_algorithm: finalized.break_glass.crypto_algorithm,
+          sre_key_id: finalized.break_glass.sre_signature?.key_id,
+          ciso_key_id: finalized.break_glass.ciso_signature?.key_id,
           sla_tier: finalized.outcome?.sla_tier,
           rto_minutes: finalized.outcome?.rto_minutes,
           rpo_minutes: finalized.outcome?.rpo_minutes,
@@ -408,23 +422,27 @@ export function useResilienceTabletop() {
     timerRefs.current.push(t1);
   };
 
-  const handleHardenAllStage2 = () => {
-    setState((prev) => {
-      const base =
-        prev.machine_state === 'STEADY_STATE'
-          ? injectCrisisScenario(prev, prev.selected_scenario)
-          : prev;
-      const withChoices = updateRecoveryChoices(base, {
-        backup_mode: 'R2_OBJECT_LOCK_COMPLIANCE',
-        failover_strategy: 'WARM_STANDBY',
-        health_quorum_probes: 3,
-        access_strategy: 'DUAL_CUSTODY_BREAK_GLASS'
-      });
-      if (withChoices.break_glass.status === 'ACTIVE') {
-        return withChoices;
-      }
-      return requestCisoBreakGlassCosign(withChoices);
+  const handleHardenAllStage2 = async () => {
+    const base =
+      state.machine_state === 'STEADY_STATE'
+        ? injectCrisisScenario(state, state.selected_scenario)
+        : state;
+    const withChoices = updateRecoveryChoices(base, {
+      backup_mode: 'R2_OBJECT_LOCK_COMPLIANCE',
+      failover_strategy: 'WARM_STANDBY',
+      health_quorum_probes: 3,
+      access_strategy: 'DUAL_CUSTODY_BREAK_GLASS'
     });
+    if (withChoices.break_glass.status === 'ACTIVE') {
+      setState(withChoices);
+      return;
+    }
+    const { nextState, srePublicKey } = await requestCisoBreakGlassCosignAsync(
+      withChoices,
+      sessionId
+    );
+    srePublicKeyRef.current = srePublicKey;
+    setState(nextState);
   };
 
   const handleRunRedTeam = async (redTeamId: RedTeamScenarioId) => {
@@ -500,47 +518,59 @@ export function useResilienceTabletop() {
       'DELETE',
       sessionId
     );
-    const s1Requested = requestCisoBreakGlassCosign(s1Probed);
+    const { nextState: s1Requested, srePublicKey } = await requestCisoBreakGlassCosignAsync(
+      s1Probed,
+      sessionId
+    );
+    srePublicKeyRef.current = srePublicKey;
     setState({ ...s1Requested, active_stage: 2 });
     recordSpan(probeSpan);
 
     const t1 = window.setTimeout(() => {
-      setActiveSeat('ciso-cosigner');
-      const s2Cosigned = coSignBreakGlassAsCiso(s1Requested);
-      const s2Executed = executeContainmentAndRecovery(s2Cosigned, {
-        ...PLATINUM_RECOVERY_CHOICES
-      });
-      setState(s2Executed);
-
-      const t2 = window.setTimeout(() => {
-        const s3Final = finalizeTabletopScorecard(s2Executed);
-        setState(s3Final);
-        recordSpan(
-          createResilienceSpan({
-            sessionId,
-            traceparent: s3Final.traceparent,
-            method: 'POST',
-            path: '/api/resilience/guided-platinum-walkthrough',
-            status: 200,
-            latencyMs: 11,
-            origin: 'browser-webcrypto-fallback',
-            summary: {
-              sla_tier: s3Final.outcome?.sla_tier,
-              rto_minutes: s3Final.outcome?.rto_minutes,
-              rpo_minutes: s3Final.outcome?.rpo_minutes,
-              resilience_score: s3Final.outcome?.resilience_score,
-              quorum: '2-of-2 FIDO2 Verified'
-            }
-          })
+      void (async () => {
+        setActiveSeat('ciso-cosigner');
+        const { nextState: s2Cosigned } = await coSignBreakGlassAsCisoAsync(
+          s1Requested,
+          sessionId,
+          srePublicKey
         );
-        setTraps((prev) => ({
-          ...prev,
-          r2ComplianceHeld9A: true,
-          cisoDualCustodyPlatinum: true
-        }));
-        setIsAutoPlaying(false);
-      }, 650);
-      timerRefs.current.push(t2);
+        const s2Executed = executeContainmentAndRecovery(s2Cosigned, {
+          ...PLATINUM_RECOVERY_CHOICES
+        });
+        setState(s2Executed);
+
+        const t2 = window.setTimeout(() => {
+          const s3Final = finalizeTabletopScorecard(s2Executed);
+          setState(s3Final);
+          recordSpan(
+            createResilienceSpan({
+              sessionId,
+              traceparent: s3Final.traceparent,
+              method: 'POST',
+              path: '/api/resilience/guided-platinum-walkthrough',
+              status: 200,
+              latencyMs: 11,
+              origin: 'browser-webcrypto-fallback',
+              summary: {
+                sla_tier: s3Final.outcome?.sla_tier,
+                rto_minutes: s3Final.outcome?.rto_minutes,
+                rpo_minutes: s3Final.outcome?.rpo_minutes,
+                resilience_score: s3Final.outcome?.resilience_score,
+                quorum: '2-of-2 ECDSA P-256 Verified',
+                sre_key_id: s3Final.break_glass.sre_signature?.key_id,
+                ciso_key_id: s3Final.break_glass.ciso_signature?.key_id
+              }
+            })
+          );
+          setTraps((prev) => ({
+            ...prev,
+            r2ComplianceHeld9A: true,
+            cisoDualCustodyPlatinum: true
+          }));
+          setIsAutoPlaying(false);
+        }, 650);
+        timerRefs.current.push(t2);
+      })();
     }, 600);
     timerRefs.current.push(t1);
   };
@@ -607,16 +637,23 @@ export function useResilienceTabletop() {
     () => [
       {
         id: 'r2-object-lock-worm',
-        label: 'Cloudflare R2 Object Lock WORM & Probe Proof',
+        label: 'Cloud Object Lock WORM & Probe Proof',
         payload: {
+          execution_mode: state.last_r2_mutation_result?.execution_mode ?? 'pending-probe',
+          worm_provider: state.last_r2_mutation_result?.worm_provider ?? 'not-probed',
           r2_snapshot: state.r2_snapshot,
           last_r2_mutation_result: state.last_r2_mutation_result
         }
       },
       {
         id: 'fido2-break-glass-quorum',
-        label: '2-of-2 FIDO2 Out-of-Band Break-Glass Session',
+        label: '2-of-2 ECDSA P-256 Break-Glass Dual-Custody Proof',
         payload: {
+          quorum_verified: state.break_glass.quorum_verified ?? false,
+          crypto_algorithm: state.break_glass.crypto_algorithm ?? 'ECDSA-P256-SHA256',
+          canonical_challenge: state.break_glass.canonical_challenge ?? null,
+          sre_signature: state.break_glass.sre_signature ?? null,
+          ciso_signature: state.break_glass.ciso_signature ?? null,
           break_glass: state.break_glass,
           access_strategy: state.choices.access_strategy,
           dual_custody_approvers: state.choices.dual_custody_approvers

@@ -57,26 +57,26 @@
   <rect x="443" y="104" width="310" height="22" rx="4" fill="#ecfdf5" />
   <text x="453" y="119" fill="#047857" font-size="11" font-weight="700">PHASES 2–3 · EDGE WORM PROBE &amp; 2-OF-2 FAILOVER</text>
 
-  <!-- Gate 1: R2 Object Lock -->
+  <!-- Gate 1: Cloud Object Lock (GCS Object Retention) -->
   <rect x="443" y="140" width="334" height="96" rx="8" fill="#ecfdf5" stroke="#a7f3d0" />
   <text x="457" y="162" fill="#065f46" font-size="13" font-weight="700">Gate 1: POST /api/resilience/probe-delete</text>
-  <text x="457" y="180" fill="#047857" font-size="11.5">R2 COMPLIANCE (30d WORM · RPO 5m vs 1440m Trap)</text>
-  <text x="457" y="198" fill="#dc2626" font-size="11" font-weight="700">DELETE → 403 ObjectLockComplianceViolation</text>
-  <text x="457" y="224" fill="#2563eb" font-size="10.5" font-family="monospace">functions/api/resilience/probe-delete.ts (KV 1h)</text>
+  <text x="457" y="180" fill="#047857" font-size="11.5">GCS Object Retention Locked (COMPLIANCE · RPO 5m)</text>
+  <text x="457" y="198" fill="#dc2626" font-size="11" font-weight="700">DELETE/PATCH → 403 ObjectLockComplianceViolation</text>
+  <text x="457" y="224" fill="#2563eb" font-size="10.5" font-family="monospace">probe-delete.ts + _gcpAuth.ts (live-worm / fallback)</text>
 
   <!-- Gate 2: Warm-Standby -->
   <rect x="443" y="248" width="334" height="96" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
   <text x="457" y="270" fill="#0f172a" font-size="13" font-weight="700">Gate 2: Warm-Standby Failover Quorum</text>
   <text x="457" y="288" fill="#475569" font-size="11.5">Quorum &gt;= 2 consecutive failed probes (vs 1 Trap)</text>
   <text x="457" y="306" fill="#059669" font-size="11" font-weight="600">Promotes us-west-2 (RTO +12m vs +240m Cold)</text>
-  <text x="457" y="332" fill="#2563eb" font-size="10.5" font-family="monospace">repo: c2pig/0trust.dev · infra/terraform/</text>
+  <text x="457" y="332" fill="#2563eb" font-size="10.5" font-family="monospace">repo: c2pig/0trust-lab-resilience-tabletop · infra/terraform/</text>
 
   <!-- Gate 3: Break-Glass -->
   <rect x="443" y="356" width="334" height="104" rx="8" fill="#eff6ff" stroke="#bfdbfe" />
-  <text x="457" y="378" fill="#1e40af" font-size="13" font-weight="700">Gate 3: 2-of-2 FIDO2 CISO Co-Sign (Seat 2)</text>
-  <text x="457" y="396" fill="#1e3a8a" font-size="11.5">SRE (1/2) + CISO Out-of-Band FIDO2 (2/2 · 15m TTL)</text>
-  <text x="457" y="414" fill="#dc2626" font-size="11" font-weight="700">1-of-2 / Bypass → 403 BREAK_GLASS_QUORUM_REQUIRED</text>
-  <text x="457" y="444" fill="#2563eb" font-size="10.5" font-family="monospace">repo: c2pig/0trust.dev · ResilienceTabletopPage.tsx</text>
+  <text x="457" y="378" fill="#1e40af" font-size="13" font-weight="700">Gate 3: 2-of-2 ECDSA P-256 CISO Co-Sign</text>
+  <text x="457" y="396" fill="#1e3a8a" font-size="11.5">SRE (1/2) + CISO WebCrypto P-256 (2/2 · 15m TTL)</text>
+  <text x="457" y="414" fill="#dc2626" font-size="11" font-weight="700">1-of-2 / Tamper → 403 BREAK_GLASS_QUORUM_REQUIRED</text>
+  <text x="457" y="444" fill="#2563eb" font-size="10.5" font-family="monospace">breakGlassCrypto.ts · LabBriefModal.tsx</text>
 
   <!-- Connector Stage 2 -> Stage 3 -->
   <line x1="795" y1="280" x2="830" y2="280" stroke="#059669" stroke-width="2" marker-end="url(#arr-emerald)" />
