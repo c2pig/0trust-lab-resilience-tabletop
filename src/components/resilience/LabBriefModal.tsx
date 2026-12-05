@@ -4,12 +4,42 @@ import { LayoutGrid, X } from 'lucide-react';
 export interface LabBriefModalProps {
   open: boolean;
   onClose: () => void;
+  userName?: string | null;
 }
 
 type BriefTab = 'scenarios' | 'objective' | 'architecture';
 
-export function LabBriefModal({ open, onClose }: LabBriefModalProps): React.ReactElement | null {
+function useCampusUserName(open: boolean, propUserName?: string | null): string | null {
+  const [fetchedName, setFetchedName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || propUserName !== undefined) return;
+    let cancelled = false;
+    fetch('/api/campus/me', { credentials: 'include', cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as { authenticated?: boolean; name?: string | null };
+      })
+      .then((data) => {
+        if (!cancelled && data?.authenticated && typeof data.name === 'string' && data.name.trim()) {
+          setFetchedName(data.name.trim());
+        }
+      })
+      .catch(() => {
+        // Ignore when running locally or unauthenticated
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, propUserName]);
+
+  return propUserName !== undefined ? propUserName : fetchedName;
+}
+
+export function LabBriefModal({ open, onClose, userName }: LabBriefModalProps): React.ReactElement | null {
   const [activeTab, setActiveTab] = useState<BriefTab>('scenarios');
+  const resolvedUserName = useCampusUserName(open, userName);
+  const defenderName = resolvedUserName || 'You';
 
   useEffect(() => {
     if (!open) return;
@@ -234,7 +264,7 @@ export function LabBriefModal({ open, onClose }: LabBriefModalProps): React.Reac
                     2. Sign 2-of-2 ECDSA Break-Glass
                   </div>
                   <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: 0 }}>
-                    Seat 1 (SRE) signs the canonical challenge (1/2), then Seat 2 (Morgan Vance, CISO)
+                    Seat 1 (SRE) signs the canonical challenge (1/2), then Seat 2 ({defenderName}, CISO)
                     co-signs (2/2) with WebCrypto ECDSA P-256 (15m max TTL).
                   </p>
                 </div>
