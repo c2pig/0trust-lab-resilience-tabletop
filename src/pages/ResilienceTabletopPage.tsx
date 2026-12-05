@@ -17,6 +17,7 @@ export function ResilienceTabletopPage({ onBack, onOpenLabFlow }: ResilienceTabl
   const {
     activeSeat,
     setActiveSeat,
+    campusUserName,
     state,
     probeAction,
     setProbeAction,
@@ -113,6 +114,7 @@ export function ResilienceTabletopPage({ onBack, onOpenLabFlow }: ResilienceTabl
           seats={seats}
           activeSeatId={activeSeat}
           onSelectSeat={setActiveSeat}
+          currentUserName={campusUserName}
           ariaLabel="Incident War Room 2-Seat Role Switcher"
         />
 

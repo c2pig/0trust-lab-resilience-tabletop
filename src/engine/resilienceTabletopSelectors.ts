@@ -11,6 +11,7 @@ export interface ResilienceSeatItem {
   roleLabel: string;
   appLabel: string;
   avatarInitials: string;
+  isAssignedSecurityRole?: boolean;
   badge?: {
     text: string;
     tone: 'neutral' | 'emerald' | 'amber' | 'crimson' | 'blue';
@@ -98,6 +99,7 @@ export function deriveResilienceSeats(
       roleLabel: 'CISO · Out-of-Band FIDO2 Co-Signer',
       appLabel: 'FIDO2 Dual-Custody & SLA Board',
       avatarInitials: 'MV',
+      isAssignedSecurityRole: true,
       badge: cisoBadge
     }
   ];
