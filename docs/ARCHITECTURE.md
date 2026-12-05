@@ -160,3 +160,5 @@ flowchart TB
 - **Layer 3 (`tests/engine.test.ts`, `tests/selectors.test.ts`)**: Pure DOM-free UI selectors extracted to `src/engine/resilienceTabletopSelectors.ts` (wired into `src/hooks/useResilienceTabletop.ts`) and deterministic engine invariants in `src/engine/resilienceTabletopEngine.ts` (R2 Object Lock, 2-of-2 Break-Glass dual-custody, scorecard & post-incident report).
 
 - **Lease-Boundary Lifecycle (`LabLeaseGuard`)**: Synced `src/components/LabLeaseGuard.tsx` with `onLeaseEnded?: () => void` callback invoked on **End Lab** (`handleRelease()`) and lease expiry transitions.
+
+<!-- lab-shell sync: RoleSwitcherBar personalization (Phase 3) -->
