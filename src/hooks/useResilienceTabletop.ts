@@ -73,6 +73,27 @@ export function useResilienceTabletop() {
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
   const [traps, setTraps] = useState<ExploredResilienceTraps>(INITIAL_TRAPS);
   const [spans, setSpans] = useState<ObservabilitySpan[]>([]);
+  const [campusUserName, setCampusUserName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/campus/me', { credentials: 'include', cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as { authenticated?: boolean; name?: string | null };
+      })
+      .then((data) => {
+        if (!cancelled && data?.authenticated && typeof data.name === 'string' && data.name.trim()) {
+          setCampusUserName(data.name.trim());
+        }
+      })
+      .catch(() => {
+        // Fail gracefully to null when running locally or unauthenticated
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const timerRefs = useRef<number[]>([]);
   const srePublicKeyRef = useRef<CryptoKey | null>(null);
@@ -704,6 +725,7 @@ export function useResilienceTabletop() {
     stage3Done,
     hasDualCustody2of2,
     seats,
+    campusUserName,
     machineBadgeClass,
     trapChecklist,
     testedTrapCount,
