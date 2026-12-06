@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LabLeaseGuard } from './shell';
+import { LabLeaseGuard } from '@c2pig/lab-shell';
 import { LabBriefModal } from './components/resilience/LabBriefModal';
 import { ResilienceTabletopPage } from './pages/ResilienceTabletopPage';
 

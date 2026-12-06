@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { onRequestPost } from '../functions/api/resilience/probe-delete';
-import { MemoryKvAdapter } from '../server/kvAdapter';
+import { onRequestPost } from '../server/routes/probe-delete';
+import { MemoryKvAdapter } from '@c2pig/lab-runtime';
 
 function makeProbeRequest(
   body: unknown,
   headers: Record<string, string> = {}
 ): Request {
   const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
-  return new Request('https://lab.0trust.dev/api/resilience/probe-delete', {
+  return new Request('https://lab.0trust.dev/api/resilience-tabletop/probe-delete', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -18,7 +18,7 @@ function makeProbeRequest(
   });
 }
 
-describe('Lab 9 (Resilience Tabletop) Layer 2 API — functions/api/resilience/probe-delete.ts', () => {
+describe('Lab 9 (Resilience Tabletop) Layer 2 API — server/routes/probe-delete.ts', () => {
   it('allows privileged delete in GOVERNANCE mode (200 R2_UNLOCKED_RISK) and NONE mode', async () => {
     const kv = new MemoryKvAdapter({ labSlug: 'resilience-tabletop' });
 

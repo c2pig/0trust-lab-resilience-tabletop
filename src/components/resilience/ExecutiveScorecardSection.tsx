@@ -385,7 +385,7 @@ export function ExecutiveScorecardSection({
           </div>
           <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
             Open the sticky <strong>X-Ray Telemetry Drawer</strong> below to inspect live W3C{' '}
-            <code>traceparent</code> spans, <code>POST /api/resilience/probe-delete</code> WORM responses, and
+            <code>traceparent</code> spans, <code>POST /api/resilience-tabletop/probe-delete</code> WORM responses, and
             2-of-2 FIDO2 attestation payloads.
           </div>
         </div>

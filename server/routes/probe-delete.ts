@@ -1,5 +1,8 @@
-import { getGcpAccessToken, type GcpAuthEnv } from './_gcpAuth';
-import { sanitizeErrorMessage } from '../_telemetry';
+import {
+  getGcpAccessToken,
+  sanitizeErrorMessage,
+  type GcpAuthEnv
+} from '@c2pig/lab-runtime';
 
 export interface KVNamespace {
   get(key: string): Promise<string | null>;
