@@ -1,4 +1,5 @@
 import { getGcpAccessToken, type GcpAuthEnv } from './_gcpAuth';
+import { sanitizeErrorMessage } from '../_telemetry';
 
 export interface KVNamespace {
   get(key: string): Promise<string | null>;
@@ -212,7 +213,7 @@ async function executeLiveGcsWormProbe(params: {
       const errText = await uploadRes.text().catch(() => '');
       return {
         ok: false,
-        reason: `GCS seed upload failed (${uploadRes.status}): ${errText.slice(0, 160)}`
+        reason: `GCS seed upload failed (${uploadRes.status}): ${sanitizeErrorMessage(errText).slice(0, 160)}`
       };
     }
 
@@ -264,7 +265,7 @@ async function executeLiveGcsWormProbe(params: {
           cloudErrorCode = errBody.error.errors[0].reason;
         }
         if (errBody?.error?.message) {
-          cloudErrorMessage = errBody.error.message;
+          cloudErrorMessage = sanitizeErrorMessage(errBody.error.message);
         }
       } catch {
         // Ignore non-JSON error body
@@ -291,7 +292,7 @@ async function executeLiveGcsWormProbe(params: {
   } catch (err) {
     return {
       ok: false,
-      reason: err instanceof Error ? err.message : 'GCS probe network failure'
+      reason: err instanceof Error ? sanitizeErrorMessage(err) : 'GCS probe network failure'
     };
   }
 }
