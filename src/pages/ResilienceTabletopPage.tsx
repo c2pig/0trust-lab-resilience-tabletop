@@ -1,7 +1,6 @@
 import React from 'react';
 import { ArrowLeft, LayoutGrid, Play, RotateCcw } from 'lucide-react';
-import { RoleSwitcherBar } from '../components/RoleSwitcherBar';
-import { XRayTelemetryDrawer } from '../components/XRayTelemetryDrawer';
+import { RoleSwitcherBar, XRayTelemetryDrawer } from '@c2pig/lab-shell';
 import { CisoCosignerSeat } from '../components/resilience/CisoCosignerSeat';
 import { ExecutiveScorecardSection } from '../components/resilience/ExecutiveScorecardSection';
 import { SreWarRoomSeat } from '../components/resilience/SreWarRoomSeat';
@@ -17,7 +16,7 @@ export function ResilienceTabletopPage({ onBack, onOpenLabFlow }: ResilienceTabl
   const {
     activeSeat,
     setActiveSeat,
-    campusUserName,
+    verifiedUserName,
     state,
     probeAction,
     setProbeAction,
@@ -114,7 +113,7 @@ export function ResilienceTabletopPage({ onBack, onOpenLabFlow }: ResilienceTabl
           seats={seats}
           activeSeatId={activeSeat}
           onSelectSeat={setActiveSeat}
-          currentUserName={campusUserName}
+          currentUserName={verifiedUserName}
           ariaLabel="Incident War Room 2-Seat Role Switcher"
         />
 

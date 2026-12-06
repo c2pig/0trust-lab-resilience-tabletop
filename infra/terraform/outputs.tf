@@ -14,7 +14,7 @@ output "lab_url" {
 }
 
 output "cloud_run_service_name" {
-  description = "GCP Cloud Run service name powering /api/resilience/*."
+  description = "GCP Cloud Run service name powering /api/resilience-tabletop/*."
   value       = module.cloud_run_lab.service_name
 }
 

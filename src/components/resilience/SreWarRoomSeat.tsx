@@ -389,7 +389,7 @@ export function SreWarRoomSeat({
                     <span>
                       {probingR2
                         ? 'Probing Edge…'
-                        : 'Probe R2 Object Lock (POST /api/resilience/probe-delete)'}
+                        : 'Probe R2 Object Lock (POST /api/resilience-tabletop/probe-delete)'}
                     </span>
                   </button>
                 </div>

@@ -37,7 +37,7 @@ npm run preview   # Preview built SPA on http://localhost:4177/resilience-tablet
 
 ## API Surface
 
-- `/api/resilience/probe-delete`
+- `/api/resilience-tabletop/probe-delete`
 
 ## Environment Variables
 

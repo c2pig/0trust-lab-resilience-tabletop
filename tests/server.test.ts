@@ -5,10 +5,10 @@ import {
   buildKvDocId,
   FirestoreKvAdapter,
   MemoryKvAdapter,
+  resolvePublicOrigin,
   type FirestoreCollectionLike,
   type FirestoreKvDoc
-} from '../server/kvAdapter';
-import { resolvePublicOrigin } from '../server/origin';
+} from '@c2pig/lab-runtime';
 
 const TEST_ROUTER_SECRET = 'test-router-secret-value-0123456789';
 
@@ -39,7 +39,7 @@ function createMockFirestoreCollection(): {
   return { collection, store };
 }
 
-describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resilience/* Invariants', () => {
+describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resilience-tabletop/* Invariants', () => {
   it('blocks direct *.run.app /api/* requests without or with invalid X-Lab-Router-Secret (fail-closed 403)', async () => {
     const app = createCloudRunApp({
       env: {
@@ -57,7 +57,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
 
     // Missing header
     const resMissing = await app.request(
-      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience/probe-delete',
+      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience-tabletop/probe-delete',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -69,7 +69,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
 
     // Wrong secret (same length & different length)
     const resWrongSameLen = await app.request(
-      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience/probe-delete',
+      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience-tabletop/probe-delete',
       {
         method: 'POST',
         headers: {
@@ -83,7 +83,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
     assert.deepEqual(await resWrongSameLen.json(), { error: 'FORBIDDEN_DIRECT_ORIGIN' });
 
     const resWrongDiffLen = await app.request(
-      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience/probe-delete',
+      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience-tabletop/probe-delete',
       {
         method: 'POST',
         headers: {
@@ -104,7 +104,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
       kv: new MemoryKvAdapter({ labSlug: 'resilience-tabletop' })
     });
     const resUnconfigured = await appUnconfigured.request(
-      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience/probe-delete',
+      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience-tabletop/probe-delete',
       {
         method: 'POST',
         headers: {
@@ -117,9 +117,9 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
     assert.equal(resUnconfigured.status, 403);
     assert.deepEqual(await resUnconfigured.json(), { error: 'FORBIDDEN_DIRECT_ORIGIN' });
 
-    // Valid secret succeeds on /api/resilience/probe-delete
+    // Valid secret succeeds on /api/resilience-tabletop/probe-delete
     const resValid = await app.request(
-      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience/probe-delete',
+      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience-tabletop/probe-delete',
       {
         method: 'POST',
         headers: {
@@ -195,7 +195,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
 
   it('rejects forged X-Forwarded-Host headers and allows lab.0trust.dev & localhost:5177', () => {
     const forgedReq = new Request(
-      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience/probe-delete',
+      'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience-tabletop/probe-delete',
       { headers: { 'x-forwarded-host': 'evil.com', 'x-forwarded-proto': 'https' } }
     );
     assert.equal(
@@ -204,7 +204,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
     );
 
     const localReq = new Request(
-      'http://127.0.0.1:8080/api/resilience/probe-delete',
+      'http://127.0.0.1:8080/api/resilience-tabletop/probe-delete',
       { headers: { 'x-forwarded-host': 'localhost:5177', 'x-forwarded-proto': 'http' } }
     );
     assert.equal(resolvePublicOrigin(localReq), 'http://localhost:5177');
@@ -234,7 +234,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
 
       const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEifQ.SuperSecretSignatureXYZ123';
       const res = await app.request(
-        'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience/probe-delete',
+        'https://0trust-lab-resilience-tabletop-abc.run.app/api/resilience-tabletop/probe-delete',
         {
           method: 'POST',
           headers: {
@@ -281,7 +281,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
     }
   });
 
-  it('verifies /api/resilience/probe-delete route (GOVERNANCE 200 vs COMPLIANCE 403) and KV persistence', async () => {
+  it('verifies /api/resilience-tabletop/probe-delete route (GOVERNANCE 200 vs COMPLIANCE 403) and KV persistence', async () => {
     const kv = new MemoryKvAdapter({ labSlug: 'resilience-tabletop' });
     const app = createCloudRunApp({
       env: {
@@ -295,7 +295,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
 
     // 1. Vulnerable GOVERNANCE mode -> 200 R2_UNLOCKED_RISK
     const unlockedRes = await app.request(
-      'http://127.0.0.1:8080/api/resilience/probe-delete',
+      'http://127.0.0.1:8080/api/resilience-tabletop/probe-delete',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Session-Id': sessionId },
@@ -317,7 +317,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
 
     // 2. Hardened COMPLIANCE mode -> 403 ObjectLockComplianceViolation (R2_IMMUTABILITY_HELD)
     const lockedRes = await app.request(
-      'http://127.0.0.1:8080/api/resilience/probe-delete',
+      'http://127.0.0.1:8080/api/resilience-tabletop/probe-delete',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Session-Id': sessionId },
@@ -349,9 +349,9 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
     assert.equal(stored.tamper_attempts_blocked, 1);
     assert.equal(stored.last_status, 'R2_IMMUTABILITY_HELD');
 
-    // 4. Non-existent /api/resilience-tabletop/probe-delete returns 404 (verifying route exception)
+    // 4. Non-existent /api/resilience-tabletop/non-existent returns 404
     const wrongPrefixRes = await app.request(
-      'http://127.0.0.1:8080/api/resilience-tabletop/probe-delete',
+      'http://127.0.0.1:8080/api/resilience-tabletop/non-existent',
       { method: 'POST' }
     );
     assert.equal(wrongPrefixRes.status, 404);
@@ -373,7 +373,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
       padding: 'x'.repeat(65 * 1024)
     });
 
-    const res413 = await app.request('http://127.0.0.1:8080/api/resilience/probe-delete', {
+    const res413 = await app.request('http://127.0.0.1:8080/api/resilience-tabletop/probe-delete', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -385,7 +385,7 @@ describe('Lab 9 (Resilience Tabletop) Cloud Run Adapter — Security & /api/resi
     const body413 = (await res413.json()) as { error: string };
     assert.equal(body413.error, 'PAYLOAD_TOO_LARGE');
 
-    const res400 = await app.request('http://127.0.0.1:8080/api/resilience/probe-delete', {
+    const res400 = await app.request('http://127.0.0.1:8080/api/resilience-tabletop/probe-delete', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

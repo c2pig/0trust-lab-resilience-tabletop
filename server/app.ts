@@ -1,10 +1,13 @@
-import type { Hono } from 'hono';
+import {
+  createBaseLabApp,
+  verifyRouterSecret,
+  type BaseCloudRunEnv,
+  type StateStore
+} from '@c2pig/lab-runtime';
 import {
   onRequestPost as probeDeletePost,
   type ResilienceProbeEnv
-} from '../functions/api/resilience/probe-delete';
-import type { KVNamespace } from './kvAdapter';
-import { createBaseLabApp, verifyRouterSecret, type BaseCloudRunEnv } from './runtime';
+} from './routes/probe-delete';
 
 export { verifyRouterSecret };
 
@@ -12,15 +15,14 @@ export interface CloudRunEnv extends ResilienceProbeEnv, BaseCloudRunEnv {}
 
 export function createCloudRunApp(options?: {
   env?: CloudRunEnv;
-  kv?: KVNamespace;
-}): Hono {
+  kv?: StateStore;
+}) {
   return createBaseLabApp<CloudRunEnv>({
     labSlug: 'resilience-tabletop',
     env: options?.env,
     kv: options?.kv,
     registerRoutes: (app, wrap) => {
-      // Note: Lab 9 route exception — lab-router maps /api/resilience/* (not /api/resilience-tabletop/*)
-      app.post('/api/resilience/probe-delete', wrap(probeDeletePost));
+      app.post('/api/resilience-tabletop/probe-delete', wrap(probeDeletePost));
     }
   });
 }

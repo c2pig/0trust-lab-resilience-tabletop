@@ -27,7 +27,12 @@ import {
   setActiveStage,
   updateRecoveryChoices
 } from '../engine/resilienceTabletopEngine';
-import { RoleSeatItem } from '../components/RoleSwitcherBar';
+import {
+  type ObservabilitySpan,
+  type RoleSeatItem,
+  type XRayDecodedProofSection,
+  useVerifiedUser
+} from '@c2pig/lab-shell';
 import {
   deriveHasDualCustody2of2,
   deriveMachineBadgeClass,
@@ -35,8 +40,6 @@ import {
   deriveStage2GateStatus,
   deriveStageCompletion
 } from '../engine/resilienceTabletopSelectors';
-import { XRayDecodedProofSection } from '../components/XRayTelemetryDrawer';
-import { ObservabilitySpan } from '../types';
 
 export interface ExploredResilienceTraps {
   r2UnlockedTrap: boolean;
@@ -73,27 +76,7 @@ export function useResilienceTabletop() {
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
   const [traps, setTraps] = useState<ExploredResilienceTraps>(INITIAL_TRAPS);
   const [spans, setSpans] = useState<ObservabilitySpan[]>([]);
-  const [campusUserName, setCampusUserName] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/campus/me', { credentials: 'include', cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) return null;
-        return (await res.json()) as { authenticated?: boolean; name?: string | null };
-      })
-      .then((data) => {
-        if (!cancelled && data?.authenticated && typeof data.name === 'string' && data.name.trim()) {
-          setCampusUserName(data.name.trim());
-        }
-      })
-      .catch(() => {
-        // Fail gracefully to null when running locally or unauthenticated
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { name: verifiedUserName } = useVerifiedUser({ fallbackEndpoint: null });
 
   const timerRefs = useRef<number[]>([]);
   const srePublicKeyRef = useRef<CryptoKey | null>(null);
@@ -118,7 +101,7 @@ export function useResilienceTabletop() {
         sessionId,
         traceparent: state.traceparent,
         method: 'GET',
-        path: '/api/resilience/war-room-init',
+        path: '/api/resilience-tabletop/war-room-init',
         status: 200,
         latencyMs: 3,
         origin: 'browser-webcrypto-fallback',
@@ -178,7 +161,7 @@ export function useResilienceTabletop() {
         sessionId: freshSid,
         traceparent: freshState.traceparent,
         method: 'POST',
-        path: '/api/resilience/reset',
+        path: '/api/resilience-tabletop/reset',
         status: 200,
         latencyMs: 2,
         origin: 'browser-webcrypto-fallback',
@@ -203,7 +186,7 @@ export function useResilienceTabletop() {
             sessionId,
             traceparent: next.traceparent,
             method: 'POST',
-            path: '/api/resilience/inject-crisis',
+            path: '/api/resilience-tabletop/inject-crisis',
             status: 200,
             latencyMs: 6,
             origin: 'browser-webcrypto-fallback',
@@ -253,7 +236,7 @@ export function useResilienceTabletop() {
         sessionId,
         traceparent: nextState.traceparent,
         method: 'POST',
-        path: '/api/resilience/break-glass/request-cosign',
+        path: '/api/resilience-tabletop/break-glass/request-cosign',
         status: 202,
         latencyMs: 5,
         origin: 'browser-webcrypto-fallback',
@@ -305,7 +288,7 @@ export function useResilienceTabletop() {
         sessionId,
         traceparent: nextState.traceparent,
         method: 'POST',
-        path: '/api/resilience/break-glass/ciso-cosign',
+        path: '/api/resilience-tabletop/break-glass/ciso-cosign',
         status: nextState.break_glass.status === 'ACTIVE' ? 200 : 403,
         latencyMs: 7,
         origin: 'browser-webcrypto-fallback',
@@ -343,7 +326,7 @@ export function useResilienceTabletop() {
         sessionId,
         traceparent: finalized.traceparent,
         method: 'POST',
-        path: '/api/resilience/ciso-cosign-and-recover',
+        path: '/api/resilience-tabletop/ciso-cosign-and-recover',
         status: 200,
         latencyMs: 9,
         origin: 'browser-webcrypto-fallback',
@@ -381,7 +364,7 @@ export function useResilienceTabletop() {
             sessionId,
             traceparent: s3.traceparent,
             method: 'POST',
-            path: '/api/resilience/execute-recovery',
+            path: '/api/resilience-tabletop/execute-recovery',
             status: httpStatus,
             latencyMs: 9,
             origin: 'browser-webcrypto-fallback',
@@ -420,7 +403,7 @@ export function useResilienceTabletop() {
             sessionId,
             traceparent: next.traceparent,
             method: 'POST',
-            path: '/api/resilience/finalize-scorecard',
+            path: '/api/resilience-tabletop/finalize-scorecard',
             status: next.outcome?.sla_met ? 200 : 422,
             latencyMs: 5,
             origin: 'browser-webcrypto-fallback',
@@ -500,7 +483,7 @@ export function useResilienceTabletop() {
             sessionId,
             traceparent: next.traceparent,
             method: 'POST',
-            path: `/api/resilience/red-team/${redTeamId.toLowerCase()}`,
+            path: `/api/resilience-tabletop/red-team/${redTeamId.toLowerCase()}`,
             status: httpStatus,
             latencyMs: 8,
             origin: 'browser-webcrypto-fallback',
@@ -568,7 +551,7 @@ export function useResilienceTabletop() {
               sessionId,
               traceparent: s3Final.traceparent,
               method: 'POST',
-              path: '/api/resilience/guided-platinum-walkthrough',
+              path: '/api/resilience-tabletop/guided-platinum-walkthrough',
               status: 200,
               latencyMs: 11,
               origin: 'browser-webcrypto-fallback',
@@ -725,7 +708,7 @@ export function useResilienceTabletop() {
     stage3Done,
     hasDualCustody2of2,
     seats,
-    campusUserName,
+    verifiedUserName,
     machineBadgeClass,
     trapChecklist,
     testedTrapCount,
