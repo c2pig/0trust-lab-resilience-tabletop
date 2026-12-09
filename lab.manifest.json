@@ -6,7 +6,7 @@
   "repo": "c2pig/0trust-lab-resilience-tabletop",
   "routePath": "/resilience-tabletop",
   "apiPrefix": "/api/resilience-tabletop",
-  "standaloneUrl": "https://lab.0trust.dev/resilience-tabletop",
+  "standaloneUrl": "https://old-lab.0trust.dev/resilience-tabletop",
   "localDevPort": 5177,
   "archetype": "B",
   "seats": [
